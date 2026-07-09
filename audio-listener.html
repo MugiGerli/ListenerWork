@@ -1,0 +1,1439 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Audio Listener</title>
+  <style>
+    :root {
+      --bg: #fbf3ec;
+      --panel: rgba(255, 255, 255, 0.72);
+      --panel-strong: rgba(255, 255, 255, 0.9);
+      --text: #332723;
+      --muted: #765f58;
+      --accent: #b98278;
+      --accent-strong: #8d5b53;
+      --accent-soft: #eeddd5;
+      --green: #5d7060;
+      --green-soft: #dde8da;
+      --danger: #a94d4d;
+      --line: rgba(95, 74, 67, 0.18);
+      --shadow: -8px 10px 24px rgba(185, 130, 120, 0.22), inset -2px 2px 8px rgba(255, 255, 255, 0.75);
+      --shadow-strong: -10px 13px 30px rgba(185, 130, 120, 0.28), inset -2px 2px 8px rgba(255, 255, 255, 0.78);
+      --radius: 22px;
+      --radius-small: 14px;
+      --focus: 0 0 0 3px rgba(93, 112, 96, 0.24);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { min-height: 100%; }
+
+    body {
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 10% 8%, rgba(221, 232, 218, 0.95), transparent 32%),
+        radial-gradient(circle at 86% 12%, rgba(238, 221, 213, 0.9), transparent 34%),
+        linear-gradient(135deg, #fbf3ec 0%, #eeddd5 52%, #dde8da 100%);
+    }
+
+    button, input, select, textarea { font: inherit; }
+
+    button {
+      border: 0;
+      color: var(--text);
+      background: var(--panel-strong);
+      border-radius: 999px;
+      padding: 10px 15px;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease, color 0.16s ease;
+      white-space: nowrap;
+    }
+
+    button:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: -6px 8px 18px rgba(93, 112, 96, 0.22), inset -2px 2px 8px rgba(255, 255, 255, 0.8);
+    }
+
+    button:disabled {
+      opacity: 0.46;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    input[type="text"], select {
+      width: 100%;
+      border: 1px solid var(--line);
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.78);
+      border-radius: 999px;
+      padding: 11px 14px;
+      outline: 0;
+      box-shadow: inset -2px 2px 8px rgba(255, 255, 255, 0.72);
+    }
+
+    input[type="text"]:focus, select:focus, .editor:focus {
+      box-shadow: var(--focus), inset -2px 2px 8px rgba(255, 255, 255, 0.72);
+      border-color: rgba(93, 112, 96, 0.45);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--green);
+      cursor: pointer;
+    }
+
+    .app {
+      width: min(1180px, calc(100% - 28px));
+      margin: 0 auto;
+      padding: 28px 0 40px;
+    }
+
+    .app-header {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+
+    .title-block h1 {
+      margin: 0 0 8px;
+      font-size: clamp(28px, 4vw, 44px);
+      line-height: 1;
+      letter-spacing: -0.04em;
+    }
+
+    .title-block p {
+      margin: 0;
+      max-width: 760px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border-radius: 999px;
+      background: rgba(221, 232, 218, 0.72);
+      color: var(--green);
+      padding: 9px 13px;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: var(--shadow);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.12fr) minmax(320px, 0.88fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid rgba(255, 255, 255, 0.58);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(15px);
+    }
+
+    .panel + .panel { margin-top: 18px; }
+
+    .panel h2 {
+      margin: 0 0 14px;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+    }
+
+    .panel-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .panel-heading h2 { margin: 0; }
+
+    .input-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .status-card {
+      display: grid;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.48);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 14px;
+      margin: 14px 0;
+    }
+
+    .now-title {
+      margin: 0;
+      font-weight: 800;
+      font-size: clamp(19px, 3vw, 28px);
+      line-height: 1.2;
+      word-break: break-word;
+    }
+
+    .meta-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      min-height: 28px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .pill.live {
+      background: #ffe0dd;
+      color: var(--danger);
+    }
+
+    .player-panel {
+      display: grid;
+      gap: 12px;
+      padding: 14px;
+      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.5);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+    }
+
+    .progress-line {
+      display: grid;
+      gap: 6px;
+    }
+
+    .time-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .control-bar {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .transport-controls,
+    .player-options {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .player-options { justify-content: flex-end; }
+
+    .icon-btn {
+      width: 42px;
+      height: 42px;
+      display: inline-grid;
+      place-items: center;
+      padding: 0;
+      flex: 0 0 auto;
+      color: var(--text);
+    }
+
+    .icon-btn.small {
+      width: 36px;
+      height: 36px;
+    }
+
+    .icon-btn.main {
+      width: 48px;
+      height: 48px;
+      background: rgba(255, 255, 255, 0.94);
+    }
+
+    .icon-btn.active,
+    .icon-btn[aria-pressed="true"] {
+      background: rgba(221, 232, 218, 0.86);
+      color: var(--green);
+      box-shadow: -6px 8px 18px rgba(93, 112, 96, 0.24), inset -2px 2px 8px rgba(255, 255, 255, 0.82);
+    }
+
+    .icon-btn svg {
+      width: 22px;
+      height: 22px;
+      fill: currentColor;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .seek-btn svg {
+      width: 30px;
+      height: 30px;
+      fill: none;
+    }
+
+    .seek-btn text {
+      fill: currentColor;
+      stroke: none;
+      font-size: 8px;
+      font-weight: 900;
+      dominant-baseline: middle;
+      text-anchor: middle;
+    }
+
+    .volume-control {
+      display: grid;
+      grid-template-columns: auto minmax(80px, 128px);
+      gap: 7px;
+      align-items: center;
+      min-width: 132px;
+    }
+
+    .volume-control .icon-btn {
+      width: 34px;
+      height: 34px;
+      box-shadow: none;
+      background: transparent;
+    }
+
+    .volume-control .icon-btn:hover:not(:disabled) {
+      transform: none;
+      box-shadow: none;
+    }
+
+    .speed-control {
+      width: auto;
+      min-width: 72px;
+      max-width: 88px;
+      padding: 9px 28px 9px 12px;
+      font-weight: 800;
+      background: rgba(255, 255, 255, 0.78);
+      box-shadow: var(--shadow);
+      cursor: pointer;
+    }
+
+    .playlist-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .playlist-body {
+      display: block;
+    }
+
+    .playlist-panel.collapsed .playlist-body {
+      display: none;
+    }
+
+    .playlist-panel .chevron-icon {
+      transition: transform 0.18s ease;
+    }
+
+    .playlist-panel.collapsed .chevron-icon {
+      transform: rotate(-90deg);
+    }
+
+    .file-input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    .list {
+      display: grid;
+      gap: 10px;
+      margin: 0;
+      padding: 0 4px 0 0;
+      list-style: none;
+      max-height: 460px;
+      overflow: auto;
+    }
+
+    .item {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.48);
+    }
+
+    .item.active {
+      border-color: rgba(93, 112, 96, 0.55);
+      background: rgba(221, 232, 218, 0.58);
+    }
+
+    .item-main {
+      min-width: 0;
+      display: grid;
+      gap: 5px;
+    }
+
+    .item-title {
+      font-weight: 800;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .item-url {
+      color: var(--muted);
+      font-size: 13px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .item-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 7px;
+    }
+
+    .item-actions button {
+      padding: 8px 11px;
+      font-size: 13px;
+    }
+
+    .item-actions .icon-btn {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      font-size: 13px;
+    }
+
+    .danger { color: var(--danger); }
+
+    .empty {
+      color: var(--muted);
+      text-align: center;
+      padding: 28px 10px;
+      border: 1px dashed var(--line);
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.34);
+    }
+
+    .editor-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .editor-toolbar button {
+      min-width: 42px;
+      padding: 9px 12px;
+      font-weight: 800;
+    }
+
+    .color-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border-radius: 999px;
+      padding: 7px 11px;
+      background: rgba(255, 255, 255, 0.7);
+      box-shadow: var(--shadow);
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--muted);
+    }
+
+    .color-control input {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      overflow: hidden;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .editor {
+      min-height: 210px;
+      max-height: 480px;
+      overflow: auto;
+      outline: 0;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 14px;
+      line-height: 1.55;
+      background: rgba(255, 255, 255, 0.66);
+      box-shadow: inset -2px 2px 8px rgba(255, 255, 255, 0.72);
+    }
+
+    .editor:empty::before {
+      content: attr(data-placeholder);
+      color: rgba(118, 95, 88, 0.72);
+    }
+
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      max-width: min(420px, calc(100% - 36px));
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: rgba(51, 39, 35, 0.9);
+      color: #fff;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.18);
+      transform: translateY(20px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 50;
+    }
+
+    .toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .player-surface {
+      position: fixed;
+      left: -10000px;
+      top: -10000px;
+      width: 200px;
+      height: 200px;
+      opacity: 0.01;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .player-surface iframe {
+      width: 200px !important;
+      height: 200px !important;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 960px) {
+      .control-bar {
+        grid-template-columns: 1fr;
+      }
+
+      .transport-controls,
+      .player-options {
+        justify-content: center;
+      }
+    }
+
+    @media (max-width: 840px) {
+      .grid { grid-template-columns: 1fr; }
+      .input-row { grid-template-columns: 1fr; }
+      .app-header { grid-template-columns: 1fr; }
+      .item { grid-template-columns: 1fr; }
+      .item-actions { justify-content: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <div class="title-block">
+        <h1>Audio Listener</h1>
+        <p>Однофайловый аудиоплеер для GitHub Pages: ссылки, локальный список, импорт/экспорт JSON, заметки и сохранение в браузере.</p>
+      </div>
+      <div class="badge" id="apiStatus">Ядро загружается</div>
+    </header>
+
+    <main class="grid">
+      <section>
+        <div class="panel">
+          <h2>Источник</h2>
+          <div class="input-row">
+            <input id="urlInput" type="text" autocomplete="off" placeholder="Вставьте ссылку: запись, эфир или список воспроизведения" />
+            <button id="playUrlBtn">Играть</button>
+            <button id="addUrlBtn">Добавить в список</button>
+          </div>
+
+          <div class="status-card">
+            <p class="now-title" id="currentTitle">Ничего не играет</p>
+            <div class="meta-line">
+              <span class="pill" id="sourceType">Источник не выбран</span>
+              <span id="playState">Ожидание</span>
+              <span id="playlistIndex"></span>
+            </div>
+          </div>
+
+          <div class="player-panel" aria-label="Панель управления">
+            <div class="progress-line">
+              <input id="progressRange" type="range" min="0" max="1000" value="0" step="1" disabled aria-label="Прогресс" />
+              <div class="time-row">
+                <span id="currentTime">00:00</span>
+                <span id="durationTime">00:00</span>
+              </div>
+            </div>
+
+            <div class="control-bar">
+              <div class="transport-controls">
+                <button id="prevBtn" class="icon-btn" disabled title="Назад" aria-label="Назад">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6z"></path><path d="M19 6 10 12l9 6z"></path></svg>
+                </button>
+                <button id="backBtn" class="icon-btn seek-btn" disabled title="−10 секунд" aria-label="Минус 10 секунд">
+                  <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M14 8.5a11 11 0 1 1-4.5 8.9"></path><path d="M14 4v8H6"></path><text x="18" y="20">-10</text></svg>
+                </button>
+                <button id="playBtn" class="icon-btn main" disabled title="Старт" aria-label="Старт">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>
+                </button>
+                <button id="pauseBtn" class="icon-btn main" disabled title="Пауза" aria-label="Пауза">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"></path></svg>
+                </button>
+                <button id="forwardBtn" class="icon-btn seek-btn" disabled title="+10 секунд" aria-label="Плюс 10 секунд">
+                  <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M22 8.5a11 11 0 1 0 4.5 8.9"></path><path d="M22 4v8h8"></path><text x="18" y="20">+10</text></svg>
+                </button>
+                <button id="nextBtn" class="icon-btn" disabled title="Вперёд" aria-label="Вперёд">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2z"></path><path d="m5 6 9 6-9 6z"></path></svg>
+                </button>
+                <button id="repeatBtn" class="icon-btn" title="Автоповтор" aria-label="Автоповтор" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="M17 2l4 4-4 4"></path><path fill="none" d="M3 11V9a3 3 0 0 1 3-3h15"></path><path fill="none" d="M7 22l-4-4 4-4"></path><path fill="none" d="M21 13v2a3 3 0 0 1-3 3H3"></path></svg>
+                </button>
+              </div>
+
+              <div></div>
+
+              <div class="player-options">
+                <div class="volume-control" title="Громкость">
+                  <button id="muteBtn" class="icon-btn" type="button" aria-label="Звук">
+                    <svg id="volumeIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"></path><path fill="none" d="M16 9a4 4 0 0 1 0 6"></path><path fill="none" d="M18.5 6.5a8 8 0 0 1 0 11"></path></svg>
+                  </button>
+                  <input id="volumeRange" type="range" min="0" max="100" value="80" step="1" disabled aria-label="Громкость" />
+                </div>
+                <select id="speedSelect" class="speed-control" disabled title="Скорость" aria-label="Скорость">
+                  <option value="0.25">0.25×</option>
+                  <option value="0.5">0.5×</option>
+                  <option value="0.75">0.75×</option>
+                  <option value="1">1×</option>
+                  <option value="1.25">1.25×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="1.75">1.75×</option>
+                  <option value="2">2×</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Текстовый редактор</h2>
+          <div class="editor-toolbar" aria-label="Панель форматирования">
+            <button type="button" data-command="bold"><b>B</b></button>
+            <button type="button" data-command="italic"><i>I</i></button>
+            <button type="button" data-command="strikeThrough"><s>S</s></button>
+            <label class="color-control">Текст <input id="textColor" type="color" value="#332723" /></label>
+            <label class="color-control">Фон <input id="bgColor" type="color" value="#eeddd5" /></label>
+            <button type="button" id="clearFormatBtn">Очистить формат</button>
+          </div>
+          <div id="editor" class="editor" contenteditable="true" data-placeholder="Пишите заметки. Выделите текст и нажмите B / I / S или выберите цвет."></div>
+        </div>
+      </section>
+
+      <aside>
+        <div class="panel playlist-panel" id="playlistPanel">
+          <div class="panel-heading">
+            <h2>Локальный плейлист</h2>
+            <button id="playlistToggleBtn" class="icon-btn small" type="button" aria-expanded="true" title="Свернуть" aria-label="Свернуть">
+              <svg class="chevron-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" d="m6 9 6 6 6-6"></path></svg>
+            </button>
+          </div>
+          <div class="playlist-body" id="playlistBody">
+            <div class="playlist-actions">
+              <button id="startPlaylistBtn">Запустить список</button>
+              <button id="exportBtn">Экспорт JSON</button>
+              <button id="importBtn">Импорт JSON</button>
+              <button id="clearPlaylistBtn" class="danger">Очистить</button>
+              <input id="importFile" class="file-input" type="file" accept="application/json,.json" />
+            </div>
+            <ul class="list" id="playlistList"></ul>
+            <div class="empty hidden" id="emptyPlaylist">Плейлист пустой. Добавьте ссылку через поле выше.</div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <div class="player-surface" aria-hidden="true">
+    <div id="yt-player"></div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const STORAGE_KEY = 'audio-listener-state-v2';
+
+    const state = {
+      playerReady: false,
+      localPlaylist: [],
+      currentSource: null,
+      currentLocalIndex: -1,
+      localQueueActive: false,
+      isSeeking: false,
+      lastDuration: 0,
+      speed: 1,
+      volume: 80,
+      lastVolume: 80,
+      repeat: false,
+      playlistCollapsed: false,
+      notes: ''
+    };
+
+    let player = null;
+    let progressTimer = null;
+    let toastTimer = null;
+    let saveTimer = null;
+
+    const $ = (selector) => document.querySelector(selector);
+
+    const els = {
+      apiStatus: $('#apiStatus'),
+      urlInput: $('#urlInput'),
+      playUrlBtn: $('#playUrlBtn'),
+      addUrlBtn: $('#addUrlBtn'),
+      currentTitle: $('#currentTitle'),
+      sourceType: $('#sourceType'),
+      playState: $('#playState'),
+      playlistIndex: $('#playlistIndex'),
+      playBtn: $('#playBtn'),
+      pauseBtn: $('#pauseBtn'),
+      backBtn: $('#backBtn'),
+      forwardBtn: $('#forwardBtn'),
+      prevBtn: $('#prevBtn'),
+      nextBtn: $('#nextBtn'),
+      repeatBtn: $('#repeatBtn'),
+      muteBtn: $('#muteBtn'),
+      volumeIcon: $('#volumeIcon'),
+      progressRange: $('#progressRange'),
+      currentTime: $('#currentTime'),
+      durationTime: $('#durationTime'),
+      speedSelect: $('#speedSelect'),
+      volumeRange: $('#volumeRange'),
+      playlistPanel: $('#playlistPanel'),
+      playlistToggleBtn: $('#playlistToggleBtn'),
+      playlistList: $('#playlistList'),
+      emptyPlaylist: $('#emptyPlaylist'),
+      startPlaylistBtn: $('#startPlaylistBtn'),
+      exportBtn: $('#exportBtn'),
+      importBtn: $('#importBtn'),
+      importFile: $('#importFile'),
+      clearPlaylistBtn: $('#clearPlaylistBtn'),
+      editor: $('#editor'),
+      textColor: $('#textColor'),
+      bgColor: $('#bgColor'),
+      clearFormatBtn: $('#clearFormatBtn'),
+      toast: $('#toast')
+    };
+
+    function showToast(message) {
+      els.toast.textContent = message;
+      els.toast.classList.add('show');
+      window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => els.toast.classList.remove('show'), 3200);
+    }
+
+    function saveStateSoon() {
+      window.clearTimeout(saveTimer);
+      saveTimer = window.setTimeout(saveState, 180);
+    }
+
+    function saveState() {
+      const payload = {
+        localPlaylist: state.localPlaylist,
+        speed: state.speed,
+        volume: state.volume,
+        lastVolume: state.lastVolume,
+        repeat: state.repeat,
+        playlistCollapsed: state.playlistCollapsed,
+        notes: els.editor.innerHTML
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('yt-audio-listener-state-v1');
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.localPlaylist)) {
+          state.localPlaylist = parsed.localPlaylist.filter(Boolean).map(normalizeStoredItem);
+        }
+        if (Number.isFinite(Number(parsed.speed))) state.speed = Number(parsed.speed);
+        if (Number.isFinite(Number(parsed.volume))) state.volume = Number(parsed.volume);
+        if (Number.isFinite(Number(parsed.lastVolume))) state.lastVolume = Number(parsed.lastVolume);
+        if (typeof parsed.repeat === 'boolean') state.repeat = parsed.repeat;
+        if (typeof parsed.playlistCollapsed === 'boolean') state.playlistCollapsed = parsed.playlistCollapsed;
+        if (typeof parsed.notes === 'string') state.notes = parsed.notes;
+      } catch (error) {
+        console.warn('Cannot load local state', error);
+      }
+    }
+
+    function normalizeStoredItem(item) {
+      return {
+        id: item.id || cryptoRandomId(),
+        url: item.url || '',
+        title: item.title || 'Без названия',
+        kind: item.kind || item.sourceType || 'single',
+        videoId: item.videoId || '',
+        listId: item.listId || '',
+        createdAt: item.createdAt || new Date().toISOString()
+      };
+    }
+
+    function cryptoRandomId() {
+      if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+      return `item-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    }
+
+    function parseMediaUrl(value) {
+      const raw = value.trim();
+      if (!raw) throw new Error('Ссылка пустая');
+
+      let url;
+      try {
+        url = new URL(raw);
+      } catch (error) {
+        throw new Error('Не получилось распознать ссылку');
+      }
+
+      const host = url.hostname.replace(/^www\./, '').toLowerCase();
+      const isSupportedHost = host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com' || host === 'youtu.be' || host === 'youtube-nocookie.com';
+      if (!isSupportedHost) throw new Error('Нужна поддерживаемая ссылка');
+
+      const parts = url.pathname.split('/').filter(Boolean);
+      let videoId = '';
+      let listId = url.searchParams.get('list') || '';
+      let kind = 'single';
+
+      if (host === 'youtu.be') {
+        videoId = parts[0] || '';
+      } else if (url.pathname === '/watch') {
+        videoId = url.searchParams.get('v') || '';
+      } else if (parts[0] === 'embed' || parts[0] === 'shorts' || parts[0] === 'v') {
+        videoId = parts[1] || '';
+      } else if (parts[0] === 'live') {
+        videoId = parts[1] || '';
+        kind = 'live';
+      } else if (parts[0] === 'playlist') {
+        kind = 'playlist';
+      }
+
+      videoId = cleanId(videoId);
+      listId = cleanId(listId, 80);
+
+      if (listId && !videoId) kind = 'playlist';
+      if (listId && videoId && kind !== 'live') kind = 'playlist';
+      if (!videoId && !listId) throw new Error('Не нашла нужный идентификатор в ссылке');
+
+      return {
+        id: cryptoRandomId(),
+        url: raw,
+        title: listId && kind === 'playlist' ? 'Список воспроизведения' : 'Новая запись',
+        kind,
+        videoId,
+        listId,
+        createdAt: new Date().toISOString()
+      };
+    }
+
+    function cleanId(value, max = 64) {
+      return String(value || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, max);
+    }
+
+    function formatTime(seconds) {
+      if (!Number.isFinite(seconds) || seconds < 0) seconds = 0;
+      seconds = Math.floor(seconds);
+      const h = Math.floor(seconds / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
+      const s = seconds % 60;
+      const mm = String(m).padStart(2, '0');
+      const ss = String(s).padStart(2, '0');
+      return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+    }
+
+    function kindLabel(kind) {
+      if (kind === 'playlist') return 'Плейлист';
+      if (kind === 'live') return 'Прямая трансляция';
+      return 'Одиночная запись';
+    }
+
+    function stateLabel(playerState) {
+      if (!window.YT) return 'Ожидание';
+      switch (playerState) {
+        case YT.PlayerState.UNSTARTED: return 'Не запущено';
+        case YT.PlayerState.ENDED: return 'Завершено';
+        case YT.PlayerState.PLAYING: return 'Играет';
+        case YT.PlayerState.PAUSED: return 'Пауза';
+        case YT.PlayerState.BUFFERING: return 'Загрузка';
+        case YT.PlayerState.CUED: return 'Готово';
+        default: return 'Ожидание';
+      }
+    }
+
+    function setControlsEnabled(enabled) {
+      [els.playBtn, els.pauseBtn, els.backBtn, els.forwardBtn, els.prevBtn, els.nextBtn, els.speedSelect, els.volumeRange].forEach((el) => {
+        el.disabled = !enabled;
+      });
+      updateProgressAvailability();
+    }
+
+    function updateProgressAvailability() {
+      const isLive = state.currentSource && state.currentSource.kind === 'live';
+      const duration = safePlayerCall('getDuration', 0);
+      const canSeek = state.playerReady && state.currentSource && !isLive && Number.isFinite(duration) && duration > 0;
+      els.progressRange.disabled = !canSeek;
+    }
+
+    function updateSourceInfo() {
+      const source = state.currentSource;
+      if (!source) {
+        els.currentTitle.textContent = 'Ничего не играет';
+        els.sourceType.textContent = 'Источник не выбран';
+        els.sourceType.classList.remove('live');
+        els.playlistIndex.textContent = '';
+        return;
+      }
+
+      const mediaData = safePlayerCall('getVideoData', null);
+      const apiTitle = mediaData && mediaData.title ? mediaData.title : '';
+      const title = apiTitle || source.title || kindLabel(source.kind);
+      els.currentTitle.textContent = title;
+      els.sourceType.textContent = state.localQueueActive ? `Локальный список · ${kindLabel(source.kind)}` : kindLabel(source.kind);
+      els.sourceType.classList.toggle('live', source.kind === 'live');
+
+      if (state.localQueueActive && state.currentLocalIndex >= 0) {
+        els.playlistIndex.textContent = `Позиция ${state.currentLocalIndex + 1} из ${state.localPlaylist.length}`;
+      } else if (source.kind === 'playlist') {
+        const index = safePlayerCall('getPlaylistIndex', -1);
+        const list = safePlayerCall('getPlaylist', []);
+        els.playlistIndex.textContent = index >= 0 && Array.isArray(list) && list.length ? `Пункт ${index + 1} из ${list.length}` : '';
+      } else {
+        els.playlistIndex.textContent = '';
+      }
+
+      if (apiTitle && state.localQueueActive && state.currentLocalIndex >= 0 && state.localPlaylist[state.currentLocalIndex]) {
+        state.localPlaylist[state.currentLocalIndex].title = apiTitle;
+        renderPlaylist();
+        saveStateSoon();
+      }
+    }
+
+    function updateProgress() {
+      if (!state.playerReady || !state.currentSource) return;
+
+      const isLive = state.currentSource.kind === 'live';
+      const current = safePlayerCall('getCurrentTime', 0);
+      const duration = safePlayerCall('getDuration', 0);
+      state.lastDuration = duration || state.lastDuration;
+
+      els.currentTime.textContent = isLive ? 'LIVE' : formatTime(current);
+      els.durationTime.textContent = isLive ? 'LIVE' : formatTime(duration);
+
+      if (!state.isSeeking && !isLive && duration > 0) {
+        els.progressRange.value = String(Math.min(1000, Math.max(0, Math.round((current / duration) * 1000))));
+      }
+
+      updateProgressAvailability();
+      updateSourceInfo();
+    }
+
+    function safePlayerCall(method, fallback, ...args) {
+      try {
+        if (!player || typeof player[method] !== 'function') return fallback;
+        return player[method](...args);
+      } catch (error) {
+        return fallback;
+      }
+    }
+
+    function applyPlayerPreferences() {
+      if (!state.playerReady) return;
+      safePlayerCall('setVolume', undefined, state.volume);
+      applySpeed(state.speed, false);
+      applyRepeatMode(false);
+      updateVolumeUi();
+      els.speedSelect.value = String(state.speed);
+    }
+
+    function applySpeed(value, shouldSave = true) {
+      state.speed = Number(value);
+      if (!state.playerReady) {
+        if (shouldSave) saveStateSoon();
+        return;
+      }
+
+      const available = safePlayerCall('getAvailablePlaybackRates', []);
+      if (Array.isArray(available) && available.length) {
+        const closest = available.reduce((best, rate) => Math.abs(rate - state.speed) < Math.abs(best - state.speed) ? rate : best, available[0]);
+        safePlayerCall('setPlaybackRate', undefined, closest);
+        state.speed = closest;
+        els.speedSelect.value = String(closest);
+      } else {
+        safePlayerCall('setPlaybackRate', undefined, state.speed);
+      }
+      if (shouldSave) saveStateSoon();
+    }
+
+    function applyRepeatMode(shouldSave = true) {
+      els.repeatBtn.classList.toggle('active', state.repeat);
+      els.repeatBtn.setAttribute('aria-pressed', String(state.repeat));
+      if (state.playerReady) {
+        safePlayerCall('setLoop', undefined, state.repeat);
+      }
+      if (shouldSave) saveStateSoon();
+    }
+
+    function updateVolumeUi() {
+      els.volumeRange.value = String(state.volume);
+      if (state.volume <= 0) {
+        els.volumeIcon.innerHTML = '<path d="M4 9v6h4l5 4V5L8 9H4z"></path><path fill="none" d="m17 9 4 6M21 9l-4 6"></path>';
+      } else if (state.volume < 45) {
+        els.volumeIcon.innerHTML = '<path d="M4 9v6h4l5 4V5L8 9H4z"></path><path fill="none" d="M16 9a4 4 0 0 1 0 6"></path>';
+      } else {
+        els.volumeIcon.innerHTML = '<path d="M4 9v6h4l5 4V5L8 9H4z"></path><path fill="none" d="M16 9a4 4 0 0 1 0 6"></path><path fill="none" d="M18.5 6.5a8 8 0 0 1 0 11"></path>';
+      }
+    }
+
+    function playSource(source, options = {}) {
+      if (!state.playerReady) {
+        showToast('Ядро ещё загружается');
+        return;
+      }
+
+      state.currentSource = normalizeStoredItem(source);
+      state.localQueueActive = Boolean(options.localQueueActive);
+      state.currentLocalIndex = Number.isInteger(options.localIndex) ? options.localIndex : -1;
+      state.lastDuration = 0;
+      els.playState.textContent = 'Загрузка';
+      setControlsEnabled(true);
+      updateSourceInfo();
+
+      if (state.currentSource.kind === 'playlist' && state.currentSource.listId) {
+        player.loadPlaylist({ listType: 'playlist', list: state.currentSource.listId, index: 0, startSeconds: 0 });
+      } else if (state.currentSource.videoId) {
+        player.loadVideoById({ videoId: state.currentSource.videoId, startSeconds: 0 });
+      } else {
+        showToast('У источника нет нужного идентификатора');
+      }
+
+      applyPlayerPreferences();
+      renderPlaylist();
+    }
+
+    function seekBy(deltaSeconds) {
+      const current = safePlayerCall('getCurrentTime', 0);
+      const duration = safePlayerCall('getDuration', 0);
+      const next = duration > 0 ? Math.min(duration, Math.max(0, current + deltaSeconds)) : Math.max(0, current + deltaSeconds);
+      safePlayerCall('seekTo', undefined, next, true);
+      updateProgress();
+    }
+
+    function playNext() {
+      if (state.currentSource && state.currentSource.kind === 'playlist') {
+        safePlayerCall('nextVideo', undefined);
+        window.setTimeout(updateSourceInfo, 600);
+        return;
+      }
+
+      if (state.localQueueActive && state.localPlaylist.length) {
+        const nextIndex = state.currentLocalIndex + 1;
+        if (nextIndex < state.localPlaylist.length) {
+          playSource(state.localPlaylist[nextIndex], { localQueueActive: true, localIndex: nextIndex });
+        } else if (state.repeat) {
+          playSource(state.localPlaylist[0], { localQueueActive: true, localIndex: 0 });
+        } else {
+          showToast('Это последний пункт локального списка');
+        }
+      }
+    }
+
+    function playPrevious() {
+      if (state.currentSource && state.currentSource.kind === 'playlist') {
+        safePlayerCall('previousVideo', undefined);
+        window.setTimeout(updateSourceInfo, 600);
+        return;
+      }
+
+      if (state.localQueueActive && state.localPlaylist.length) {
+        const prevIndex = state.currentLocalIndex - 1;
+        if (prevIndex >= 0) {
+          playSource(state.localPlaylist[prevIndex], { localQueueActive: true, localIndex: prevIndex });
+        } else if (state.repeat) {
+          const lastIndex = state.localPlaylist.length - 1;
+          playSource(state.localPlaylist[lastIndex], { localQueueActive: true, localIndex: lastIndex });
+        } else {
+          showToast('Это первый пункт локального списка');
+        }
+      }
+    }
+
+    function onEnded() {
+      if (state.repeat && (!state.localQueueActive || !state.localPlaylist.length)) {
+        safePlayerCall('seekTo', undefined, 0, true);
+        safePlayerCall('playVideo', undefined);
+        return;
+      }
+
+      if (state.localQueueActive && state.currentSource && state.currentSource.kind !== 'playlist') {
+        const nextIndex = state.currentLocalIndex + 1;
+        if (nextIndex < state.localPlaylist.length) {
+          playSource(state.localPlaylist[nextIndex], { localQueueActive: true, localIndex: nextIndex });
+        } else if (state.repeat && state.localPlaylist.length) {
+          playSource(state.localPlaylist[0], { localQueueActive: true, localIndex: 0 });
+        }
+      }
+    }
+
+    function addUrlToPlaylist() {
+      try {
+        const item = parseMediaUrl(els.urlInput.value);
+        const same = state.localPlaylist.some((entry) => entry.url === item.url || (item.videoId && entry.videoId === item.videoId && entry.kind === item.kind && entry.listId === item.listId));
+        if (same && !confirm('Такая ссылка уже есть в списке. Добавить дубль?')) return;
+        state.localPlaylist.push(item);
+        renderPlaylist();
+        saveStateSoon();
+        showToast('Ссылка добавлена в локальный плейлист');
+      } catch (error) {
+        showToast(error.message);
+      }
+    }
+
+    function playUrlNow() {
+      try {
+        const item = parseMediaUrl(els.urlInput.value);
+        playSource(item, { localQueueActive: false, localIndex: -1 });
+      } catch (error) {
+        showToast(error.message);
+      }
+    }
+
+    function startLocalPlaylist() {
+      if (!state.localPlaylist.length) {
+        showToast('Локальный плейлист пустой');
+        return;
+      }
+      playSource(state.localPlaylist[0], { localQueueActive: true, localIndex: 0 });
+    }
+
+    function renderPlaylist() {
+      els.playlistList.innerHTML = '';
+      els.emptyPlaylist.classList.toggle('hidden', state.localPlaylist.length > 0);
+
+      state.localPlaylist.forEach((item, index) => {
+        const li = document.createElement('li');
+        li.className = `item ${state.localQueueActive && index === state.currentLocalIndex ? 'active' : ''}`;
+
+        const main = document.createElement('div');
+        main.className = 'item-main';
+
+        const title = document.createElement('div');
+        title.className = 'item-title';
+        title.textContent = item.title || kindLabel(item.kind);
+
+        const meta = document.createElement('div');
+        meta.className = 'meta-line';
+        meta.innerHTML = `<span class="pill${item.kind === 'live' ? ' live' : ''}">${kindLabel(item.kind)}</span>`;
+
+        const url = document.createElement('div');
+        url.className = 'item-url';
+        url.textContent = item.url;
+
+        main.append(title, meta, url);
+
+        const actions = document.createElement('div');
+        actions.className = 'item-actions';
+        actions.append(
+          makeSmallButton('▶', () => playSource(item, { localQueueActive: true, localIndex: index }), false, 'icon-btn', 'Играть'),
+          makeSmallButton('↑', () => moveItem(index, -1), index === 0, 'icon-btn', 'Выше'),
+          makeSmallButton('↓', () => moveItem(index, 1), index === state.localPlaylist.length - 1, 'icon-btn', 'Ниже'),
+          makeSmallButton('×', () => deleteItem(index), false, 'icon-btn danger', 'Удалить')
+        );
+
+        li.append(main, actions);
+        els.playlistList.appendChild(li);
+      });
+    }
+
+    function makeSmallButton(text, onClick, disabled = false, className = '', label = text) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = text;
+      btn.disabled = disabled;
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+      if (className) btn.className = className;
+      btn.addEventListener('click', onClick);
+      return btn;
+    }
+
+    function moveItem(index, direction) {
+      const nextIndex = index + direction;
+      if (nextIndex < 0 || nextIndex >= state.localPlaylist.length) return;
+      const [item] = state.localPlaylist.splice(index, 1);
+      state.localPlaylist.splice(nextIndex, 0, item);
+      if (state.currentLocalIndex === index) state.currentLocalIndex = nextIndex;
+      else if (state.currentLocalIndex === nextIndex) state.currentLocalIndex = index;
+      renderPlaylist();
+      saveStateSoon();
+    }
+
+    function deleteItem(index) {
+      const [deleted] = state.localPlaylist.splice(index, 1);
+      if (state.currentLocalIndex === index) {
+        state.localQueueActive = false;
+        state.currentLocalIndex = -1;
+      } else if (state.currentLocalIndex > index) {
+        state.currentLocalIndex -= 1;
+      }
+      renderPlaylist();
+      saveStateSoon();
+      showToast(`Удалено: ${deleted.title || 'пункт списка'}`);
+    }
+
+    function exportPlaylist() {
+      const payload = {
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        app: 'Audio Listener',
+        items: state.localPlaylist
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `local-playlist-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      const objectUrl = link.href;
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+      showToast('JSON-файл плейлиста создан');
+    }
+
+    async function importPlaylist(file) {
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const rawItems = Array.isArray(parsed) ? parsed : parsed.items;
+        if (!Array.isArray(rawItems)) throw new Error('В JSON не найден массив items');
+
+        const imported = rawItems.map((raw) => {
+          if (raw.url) {
+            try {
+              const parsedUrl = parseMediaUrl(raw.url);
+              return { ...parsedUrl, title: raw.title || parsedUrl.title, id: raw.id || cryptoRandomId(), createdAt: raw.createdAt || parsedUrl.createdAt };
+            } catch (error) {
+              return null;
+            }
+          }
+          return null;
+        }).filter(Boolean);
+
+        if (!imported.length) throw new Error('Не найдено валидных ссылок');
+        state.localPlaylist.push(...imported);
+        renderPlaylist();
+        saveStateSoon();
+        showToast(`Импортировано: ${imported.length}`);
+      } catch (error) {
+        showToast(`Ошибка импорта: ${error.message}`);
+      } finally {
+        els.importFile.value = '';
+      }
+    }
+
+    function clearPlaylist() {
+      if (!state.localPlaylist.length) return;
+      if (!confirm('Очистить локальный плейлист?')) return;
+      state.localPlaylist = [];
+      state.localQueueActive = false;
+      state.currentLocalIndex = -1;
+      renderPlaylist();
+      saveStateSoon();
+      showToast('Локальный плейлист очищен');
+    }
+
+    function togglePlaylistPanel() {
+      state.playlistCollapsed = !state.playlistCollapsed;
+      applyPlaylistPanelState();
+      saveStateSoon();
+    }
+
+    function applyPlaylistPanelState() {
+      els.playlistPanel.classList.toggle('collapsed', state.playlistCollapsed);
+      els.playlistToggleBtn.setAttribute('aria-expanded', String(!state.playlistCollapsed));
+      els.playlistToggleBtn.title = state.playlistCollapsed ? 'Развернуть' : 'Свернуть';
+      els.playlistToggleBtn.setAttribute('aria-label', state.playlistCollapsed ? 'Развернуть' : 'Свернуть');
+    }
+
+    function editorCommand(command, value = null) {
+      els.editor.focus();
+      document.execCommand(command, false, value);
+      saveStateSoon();
+    }
+
+    function bindEvents() {
+      els.playUrlBtn.addEventListener('click', playUrlNow);
+      els.addUrlBtn.addEventListener('click', addUrlToPlaylist);
+      els.urlInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') playUrlNow();
+      });
+
+      els.playBtn.addEventListener('click', () => safePlayerCall('playVideo'));
+      els.pauseBtn.addEventListener('click', () => safePlayerCall('pauseVideo'));
+      els.backBtn.addEventListener('click', () => seekBy(-10));
+      els.forwardBtn.addEventListener('click', () => seekBy(10));
+      els.prevBtn.addEventListener('click', playPrevious);
+      els.nextBtn.addEventListener('click', playNext);
+      els.repeatBtn.addEventListener('click', () => {
+        state.repeat = !state.repeat;
+        applyRepeatMode(true);
+      });
+
+      els.progressRange.addEventListener('pointerdown', () => { state.isSeeking = true; });
+      els.progressRange.addEventListener('pointerup', () => { state.isSeeking = false; });
+      els.progressRange.addEventListener('input', () => {
+        const duration = safePlayerCall('getDuration', state.lastDuration);
+        const next = duration * (Number(els.progressRange.value) / 1000);
+        els.currentTime.textContent = formatTime(next);
+      });
+      els.progressRange.addEventListener('change', () => {
+        const duration = safePlayerCall('getDuration', state.lastDuration);
+        if (duration > 0) {
+          const next = duration * (Number(els.progressRange.value) / 1000);
+          safePlayerCall('seekTo', undefined, next, true);
+        }
+        state.isSeeking = false;
+      });
+
+      els.speedSelect.addEventListener('change', () => applySpeed(els.speedSelect.value));
+      els.volumeRange.addEventListener('input', () => {
+        state.volume = Number(els.volumeRange.value);
+        if (state.volume > 0) state.lastVolume = state.volume;
+        safePlayerCall('setVolume', undefined, state.volume);
+        updateVolumeUi();
+        saveStateSoon();
+      });
+      els.muteBtn.addEventListener('click', () => {
+        if (state.volume > 0) {
+          state.lastVolume = state.volume;
+          state.volume = 0;
+        } else {
+          state.volume = state.lastVolume || 80;
+        }
+        safePlayerCall('setVolume', undefined, state.volume);
+        updateVolumeUi();
+        saveStateSoon();
+      });
+
+      els.playlistToggleBtn.addEventListener('click', togglePlaylistPanel);
+      els.startPlaylistBtn.addEventListener('click', startLocalPlaylist);
+      els.exportBtn.addEventListener('click', exportPlaylist);
+      els.importBtn.addEventListener('click', () => els.importFile.click());
+      els.importFile.addEventListener('change', (event) => importPlaylist(event.target.files[0]));
+      els.clearPlaylistBtn.addEventListener('click', clearPlaylist);
+
+      document.querySelectorAll('[data-command]').forEach((button) => {
+        button.addEventListener('click', () => editorCommand(button.dataset.command));
+      });
+      els.textColor.addEventListener('input', () => editorCommand('foreColor', els.textColor.value));
+      els.bgColor.addEventListener('input', () => editorCommand('hiliteColor', els.bgColor.value));
+      els.clearFormatBtn.addEventListener('click', () => editorCommand('removeFormat'));
+      els.editor.addEventListener('input', saveStateSoon);
+    }
+
+    function init() {
+      loadState();
+      els.speedSelect.value = String(state.speed);
+      els.volumeRange.value = String(state.volume);
+      els.editor.innerHTML = state.notes || '';
+      updateVolumeUi();
+      applyRepeatMode(false);
+      applyPlaylistPanelState();
+      renderPlaylist();
+      bindEvents();
+      setControlsEnabled(false);
+    }
+
+    window.onYouTubeIframeAPIReady = function onYouTubeIframeAPIReady() {
+      player = new YT.Player('yt-player', {
+        width: 200,
+        height: 200,
+        playerVars: {
+          playsinline: 1,
+          controls: 0,
+          disablekb: 1,
+          rel: 0,
+          modestbranding: 1,
+          origin: window.location.origin
+        },
+        events: {
+          onReady: () => {
+            state.playerReady = true;
+            els.apiStatus.textContent = 'Ядро готово';
+            els.apiStatus.style.background = 'rgba(221, 232, 218, 0.82)';
+            applyPlayerPreferences();
+            setControlsEnabled(Boolean(state.currentSource));
+            progressTimer = window.setInterval(updateProgress, 500);
+          },
+          onStateChange: (event) => {
+            els.playState.textContent = stateLabel(event.data);
+            updateSourceInfo();
+            updateProgress();
+            if (event.data === YT.PlayerState.ENDED) onEnded();
+          },
+          onPlaybackRateChange: (event) => {
+            state.speed = Number(event.data) || state.speed;
+            els.speedSelect.value = String(state.speed);
+          },
+          onError: (event) => {
+            const messages = {
+              2: 'Некорректная ссылка.',
+              5: 'Не удалось запустить этот источник.',
+              100: 'Источник не найден или закрыт.',
+              101: 'Автор запретил встроенное воспроизведение.',
+              150: 'Автор запретил встроенное воспроизведение.'
+            };
+            showToast(messages[event.data] || `Ошибка плеера: ${event.data}`);
+          }
+        }
+      });
+    };
+
+    init();
+  </script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
